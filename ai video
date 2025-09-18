@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fake AI Video Generator</title>
+  <style>
+    body{font-family:sans-serif;max-width:600px;margin:20px auto;padding:0 12px}
+    textarea{width:100%;height:60px}
+    button{margin:8px 0;padding:10px;border:0;border-radius:6px;cursor:pointer}
+    video{display:block;margin-top:12px;width:240px;height:240px;background:#000}
+    img{display:none}
+  </style>
+</head>
+<body>
+  <h1>Fake AI Video Generator</h1>
+  <p>Prompt eingeben → Video generieren → Download → manuell hochladen.</p>
+  <textarea id="prompt">Katze tanzt</textarea><br>
+  <button id="generate">Generate Video</button>
+  <button id="download" disabled>Download Video</button>
+
+  <video id="preview" controls></video>
+  <canvas id="canvas" width="480" height="480" style="display:none"></canvas>
+
+  <script>
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const preview = document.getElementById("preview");
+    let generatedFile = null;
+
+    // Beispielbilder (kostenlose Public URLs)
+    const catImages = [
+      "https://placekitten.com/480/480",
+      "https://placekitten.com/481/480",
+      "https://placekitten.com/482/480",
+      "https://placekitten.com/483/480"
+    ];
+
+    function wait(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+    async function generateFakeVideo(duration=4, fps=10){
+      const totalFrames = duration*fps;
+      const stream = canvas.captureStream(fps);
+      const chunks = [];
+      const recorder = new MediaRecorder(stream, {mimeType:"video/webm"});
+      recorder.ondataavailable = e => { if(e.data.size) chunks.push(e.data); };
+      recorder.start();
+
+      for(let frame=0; frame<totalFrames; frame++){
+        const img = new Image();
+        img.crossOrigin = "anonymous"; // wichtig für externe Bilder
+        img.src = catImages[frame % catImages.length];
+        // Warten, bis Bild vollständig geladen ist
+        await new Promise(res => { img.onload = res; });
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        // Text einblenden
+        ctx.fillStyle="white";
+        ctx.font="24px sans-serif";
+        ctx.fillText("Prompt: " + document.getElementById("prompt").value, 10, 30);
+        await wait(1000/fps);
+      }
+
+      recorder.stop();
+      await new Promise(res=>recorder.onstop=res);
+      const blob = new Blob(chunks,{type:"video/webm"});
+      return new File([blob], "fake_ai_video_"+Date.now()+".webm",{type:"video/webm"});
+    }
+
+    document.getElementById("generate").onclick = async ()=>{
+      generatedFile = await generateFakeVideo();
+      preview.src = URL.createObjectURL(generatedFile);
+      document.getElementById("download").disabled = false;
+    };
+
+    document.getElementById("download").onclick = ()=>{
+      if(!generatedFile) return;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(generatedFile);
+      a.download = generatedFile.name;
+      a.click();
+    };
+  </script>
+</body>
+</html>
